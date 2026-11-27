@@ -1,0 +1,9 @@
+# Runtime subset; the upstream benchmark/agent dependencies are not needed here.
+# Direct versions match the locally verified MVP environment; transitive packages
+# are resolved during build, so this is not a complete platform lockfile.
+numpy==2.5.5
+openai==2.33.0
+tiktoken==0.13.0
+PyYAML==6.0.4
+sentence-transformers==6.3.0
+filelock==4.2.4

@@ -1,0 +1,33 @@
+services:
+  memnanobot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: flexamem-runtime
+      args:
+        NANOBOT_CHANNELS: ""
+    init: true
+    restart: unless-stopped
+    env_file: deploy/mvp/.env
+    environment:
+      NANOBOT_FLEX_DREAM: "1"
+      NANOBOT_FLEX_UNIT_TARGET: "1000"
+      NANOBOT_FLEX_UNIT_MAX: "2000"
+      NANOBOT_FLEX_UNIT_IDLE: "60"
+      FLEXAMEM_MODELS: /home/nanobot/.nanobot/memory-models.json
+      HF_HOME: /home/nanobot/.nanobot/workspace/.flexamem/cache/huggingface
+      TIKTOKEN_CACHE_DIR: /home/nanobot/.nanobot/workspace/.flexamem/cache/tiktoken
+      FLEXAMEM_EMBED_THREADS: "2"
+    entrypoint: ["/usr/local/bin/entrypoint.sh"]
+    command: ["gateway", "--foreground"]
+    # The original entrypoint drops privileges before invoking the dedicated bootstrap.
+    volumes:
+      - mvp-data:/home/nanobot/.nanobot
+    ports:
+      - "127.0.0.1:${MVP_WEB_PORT:-8766}:8765"
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 90s
+volumes:
+  mvp-data:
