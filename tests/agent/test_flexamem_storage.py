@@ -101,6 +101,20 @@ class StorageBridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(begins[0]["wait"], 20)
         memory.scan.assert_awaited_once_with(flush=True)
 
+    async def test_dream_reports_failed_writer_instead_of_no_pending_notes(self):
+        from nanobot.agent.flexamem.dream import run_flex_dream
+        memory = FlexMemory(FlexMemoryConfig(Path("python"), Path("."), unit_target=1000, dream_enabled=True), AsyncMock())
+        memory.scan = AsyncMock()
+        memory._live = AsyncMock(return_value={})
+        async def request(op, **payload):
+            if op == "storage_status":
+                return {"units": [{"uid": "u0", "status": "failed", "error": "MemorySchemaError"}]}
+            return {"status": "empty", "had_input": False}
+        memory.worker.request = request
+        result = await run_flex_dream(memory)
+        self.assertIn("Note writer failed for u0", result["error"])
+        self.assertIn("raw Units retained", result["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

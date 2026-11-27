@@ -21,9 +21,11 @@ from typing import Any
 if __package__:
     from .dream_worker import DreamEngine, clean_dream
     from .storage_worker import StorageEngine, clean_storage
+    from .json_contract import messages_with_contract, validate as validate_json
 else:
     from dream_worker import DreamEngine, clean_dream
     from storage_worker import StorageEngine, clean_storage
+    from json_contract import messages_with_contract, validate as validate_json
 
 
 def configure_client(cfg: dict) -> None:
@@ -42,6 +44,16 @@ def configure_client(cfg: dict) -> None:
         return
 
     class CompatibleMemoryLLM(client.LLM):
+        def call(self, role, messages, *, schema=None, **kwargs):
+            if schema is not None and mode == "json_object":
+                messages = messages_with_contract(messages, schema)
+            return super().call(role, messages, schema=schema, **kwargs)
+
+        def cached(self, role, messages, *, schema=None, salt=None):
+            if schema is not None and mode == "json_object":
+                messages = messages_with_contract(messages, schema)
+            return super().cached(role, messages, schema=schema, salt=salt)
+
         def _request(self, spec, messages, schema, max_tokens=None, tools=None, tool_choice=None,
                      response_format=None, reasoning_effort=None):
             import openai
@@ -69,6 +81,15 @@ def configure_client(cfg: dict) -> None:
                     with self._sem:
                         started = time.monotonic()
                         response = self.client.chat.completions.create(**kw)
+                    if schema is not None and mode == "json_object" and response.choices[0].finish_reason != "length":
+                        # JSON-object mode guarantees JSON syntax, not the required fields.
+                        # Reject malformed results before upstream _call puts them in its cache.
+                        text = response.choices[0].message.content or ""
+                        try:
+                            parsed = json.loads(client._strip_fence(text))
+                        except json.JSONDecodeError as exc:
+                            raise ValueError("Memory response is not valid JSON") from exc
+                        validate_json(parsed, schema)
                     return response, time.monotonic() - started
                 except (openai.RateLimitError, openai.APITimeoutError, openai.APIConnectionError, openai.InternalServerError):
                     if attempt == 3:

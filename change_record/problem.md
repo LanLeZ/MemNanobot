@@ -1,5 +1,15 @@
 # FlexA-Mem × nanobot 问题记录
 
+## P-006：MVP-1.2 JSON-object 模式字段不匹配，writer 失败却显示无待处理笔记
+
+状态：代码修复及离线回归通过，用户重启后的真实模型验收待确认。发现日期：2026-11-27。用户完成 Atlas-12 会话 A 三个回合并执行 /dream 后，u0 显示 failed / flush / turns=3，长期记录为空，命令却返回 No pending Flex notes。
+
+证据：隔离验收快照有一个 836-token Unit，三条 turn_keys 完整保留，普通 Note 数量为 0；writer error=KeyError。只读检查模型缓存的字段名，输出包含 note/keywords/tags/retrieval_desc，缺少 writer.py 要求的 short。ledger 显示首次模型调用后，后续失败重试均命中同一缓存；未丢失原文，也不是用户漏发消息。
+
+根因：json_object 仅保证 JSON 语法，原兼容层没有把完整 JSON schema 放进模型消息，也没有在缓存前校验字段；新 writer 提示词在真实模型上出现字段改名。Dream 只判断已有 Note 是否待整理，未展示上游 writer 的 failed 队列。模型替身总返回正确字段，所以原离线用例未覆盖这一真实协议风险。
+
+修复与复测见 solution.md 的 P-006。保留原 Unit/UID/来源，不清空会话或缓存；重启相同 profile 后手动 /dream 可立即重试对应失败来源，并使用新结构约束的缓存键。
+
 ## 最新验收：MVP-1.1 无工具真实回答对照
 
 已核对用户生成的 14 条 deepseek-flash 回答：无工具调用，1000 token 记忆预算内完成。六个可答题经逐条语义审阅，dense 为 5/6，hybrid 为 6/6；负例两边均正确拒答。健康检查题的 hybrid 自动字符串失败是可选补充缺失，不是主答案错误，原自动字段未改。P-004 已在隔离 reader 对照范围验证通过；P-002 的排序/片段改善有实际回答支持，但无关详情和跨话题合并仍待解决；P-003 维持已解决。详见 [真实回答验收报告](RETRIEVAL_REPORT_MVP1_1.md)。以下保留前期状态与记录，以本节为最新进度；不将本小样本结论推广为全面解决。

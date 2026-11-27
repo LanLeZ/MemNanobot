@@ -119,8 +119,8 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(result["writer_cursor"], -1)
         self.assertEqual(result["pending"]["a"], ["1", "2"])
         self.assertEqual(self.engine.extra["storage"]["units"]["u0"]["status"], "failed")
-        self.engine.extra["storage"]["units"]["u0"]["next_retry_at"] = 0
-        self.assertEqual(self.grouped([turn("1"), turn("2")])["added"], 2)
+        self.assertEqual(self.grouped([turn("1"), turn("2")])["added"], 0)
+        self.assertEqual(self.grouped([turn("1"), turn("2")], flush=True)["added"], 2)
         self.assertEqual(self.engine.extra["storage"]["writer_cursor"], 1)
 
     def test_snapshot_write_failure_leaves_recoverable_sealed_queue(self):

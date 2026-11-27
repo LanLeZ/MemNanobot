@@ -112,10 +112,10 @@ class StorageEngine:
             seal("flush" if request.get("flush") else "idle")
         # Raw/open and sealed work is durable before any model call.
         self.engine._commit(self.engine.store, extra)
-        added = self.write_pending(int(options.get("workers", 2)))
+        added = self.write_pending(int(options.get("workers", 2)), retry_session=session if request.get("flush") else None)
         return {**self.status({}), "added": added}
 
-    def write_pending(self, workers: int = 2) -> int:
+    def write_pending(self, workers: int = 2, *, retry_session: str | None = None) -> int:
         from flexamem.memory.writer import flow_write
         from flexamem.memory import writer, prompts
         from flexamem.memory.linker import flow_link
@@ -126,7 +126,7 @@ class StorageEngine:
         # Stop at a failed gap. No later Note can pass an earlier unfinished writer.
         batch = []
         for row in pending[:8]:
-            if row["next_retry_at"] > time.time():
+            if row["next_retry_at"] > time.time() and row["session"] != retry_session:
                 break
             batch.append(row)
         if not batch:

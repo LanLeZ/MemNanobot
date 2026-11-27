@@ -31,6 +31,11 @@ async def _run(memory: FlexMemory, *, automatic: bool) -> dict:
                 result = await memory.worker.request("dream_commit", batch_id=result["batch_id"], live=await memory._live())
         if memory.config.unit_target:
             result["projection"] = await memory.worker.request("project", live=await memory._live())
+            storage = await memory.worker.request("storage_status")
+            failed = [row for row in storage.get("units", []) if row["status"] == "failed"]
+            if failed:
+                detail = ", ".join(f"{row['uid']} ({row['error']})" for row in failed[:5])
+                result["error"] = f"Note writer failed for {detail}; raw Units retained. Fix the writer error and run /dream to retry"
             if result["projection"].get("status") == "pending":
                 result["error"] = "Markdown projection failed; committed records retained, projection will retry"
         if result["status"] not in {"empty", "committed"}:

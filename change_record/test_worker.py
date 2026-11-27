@@ -209,7 +209,8 @@ asyncio.run(main())
             configure_client(cfg)
             instance = client._LLM
             instance.client.close()
-            create = MagicMock(return_value=object())
+            response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="{}"), finish_reason="stop")])
+            create = MagicMock(return_value=response)
             instance.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
             try:
                 instance._request(cfg["roles"]["memory"], [{"role": "user", "content": "Return JSON"}], {"type": "object"})
@@ -217,6 +218,37 @@ asyncio.run(main())
                 self.assertEqual(payload["max_tokens"], 100)
                 self.assertNotIn("max_completion_tokens", payload)
                 self.assertEqual(payload["response_format"], {"type": "json_object"})
+            finally:
+                instance._cache._db.close()
+
+    def test_json_object_contract_rejects_wrong_fields_before_cache_and_bypasses_old_cache(self):
+        from nanobot.agent.flexamem.json_contract import MemorySchemaError
+        cfg = {"api_key_env": ["MVP_TEST_API_KEY"], "base_url": "https://example.invalid/v1",
+               "roles": {"memory": {"model": "fixture", "max_tokens": 100}},
+               "mvp_wire": {"json_mode": "json_object", "token_field": "max_tokens"}}
+        good = {"short": "Atlas A recorded", "keywords": ["Atlas"], "tags": ["project"], "retrieval_desc": "A interface evidence"}
+        bad = {"note": good["short"], **{k: v for k, v in good.items() if k != "short"}}
+        schema = writer.P.FLOW_WRITER_SCHEMA
+        def response(value):
+            return SimpleNamespace(usage=None, choices=[SimpleNamespace(finish_reason="stop",
+                                   message=SimpleNamespace(content=json.dumps(value)))])
+        with patch.dict(os.environ, {"MVP_TEST_API_KEY": "fixture", "FLEXAMEM_LLM_CACHE": str(self.path.parent / "json-contract.sqlite3")}), patch.object(client, "_LLM", None):
+            configure_client(cfg)
+            instance = client._LLM
+            instance.client.close()
+            create = MagicMock(side_effect=[response(bad), response(good)])
+            instance.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+            try:
+                old_key = client._cache_key(instance.role("memory"), [{"role": "user", "content": "Unit raw"}], schema, None)
+                instance._cache.put(old_key, {"out": bad, "usage": {}, "usage_v": 2})
+                with self.assertRaisesRegex(MemorySchemaError, "missing required field short"):
+                    instance.call("memory", "Unit raw", schema=schema, phase="write", cache=True)
+                self.assertEqual(instance._cache._db.execute("SELECT count(*) FROM c").fetchone()[0], 1)
+                self.assertIn('"short"', create.call_args.kwargs["messages"][0]["content"])
+                self.assertEqual(instance.call("memory", "Unit raw", schema=schema, phase="write", cache=True), good)
+                self.assertEqual(instance.cached("memory", "Unit raw", schema=schema), good)
+                self.assertEqual(instance.call("memory", "Unit raw", schema=schema, phase="write", cache=True), good)
+                self.assertEqual(create.call_count, 2)
             finally:
                 instance._cache._db.close()
 
