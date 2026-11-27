@@ -1,3 +1,5 @@
+> **Legacy snapshot (2026-11-27):** This experimental integration is preserved for reference before a clean restart. See [LEGACY_SNAPSHOT.md](LEGACY_SNAPSHOT.md) for scope, exclusions, and verification.
+
 # MemNanobot · Reliable Agent Memory
 
 本仓库是基于 HKUDS/nanobot 与 Flex-Amem 的课程项目。当前完成原文可追溯的记忆存储、检索接入及 Dream 后台整理；图扩展检索与回答证据高亮尚未实现。
